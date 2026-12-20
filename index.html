@@ -13,6 +13,50 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&amp;display=swap" media="print" onload="this.media='all'">
 <script src="portfolio.js" defer></script>
 <script src="demos.js" defer></script>
+<style>
+/* The voice controls share one short recording. */
+.intro .actions{gap:.52em;align-items:stretch}
+.inside .voice{
+  width:9em;min-width:9em;gap:.48em;white-space:nowrap;position:relative;
+  color:#eaf6ff;background:#203b60;border:1px solid #82bcff99;overflow:hidden;
+  padding-inline:.72em;isolation:isolate;font-variant-numeric:tabular-nums;
+}
+.voice::before{
+  content:"";position:absolute;inset:0;z-index:-1;background:#2e69a9;
+  transform:scaleX(var(--played,0));transform-origin:left;
+}
+.voice .audio-icon{display:block;width:.74em;height:.91em;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+.voice[data-playing] .audio-icon{clip-path:none;background:linear-gradient(90deg,currentColor 34%,transparent 34% 66%,currentColor 66%)}
+.voice small{font:inherit;font-size:.92em;opacity:.88}
+.inside .voice:hover::before{background:#a1d0ff}
+.about .voice{margin-top:.28em}
+.about{gap:.36em}
+.about p{font-size:.95em}
+.about .facts{margin-top:0}
+.about h2{font-size:2.2em}
+.voice-text{position:relative;width:100%}
+.voice-text .spoken{display:none}
+.with-caption .copy{visibility:hidden}
+.with-caption .spoken{position:absolute;inset:0;display:grid;align-content:center;text-wrap:balance;color:#fff}
+#hoist.speaking .motor:after{display:none}
+#hoist.speaking .motor i{background:#5feaff;border-color:#2693b6;box-shadow:0 0 5px #0bf}
+#hoist.speaking .motor span{display:flex;align-items:center;justify-content:center;gap:2px;background:#091b37}
+#hoist.speaking .motor b{width:2px;height:10px;transform:scaleY(var(--level,.55));border-radius:2px;background:#61efff}
+#hoist.speaking .motor b:nth-child(2n){height:7px}
+#hoist.speaking .motor b:first-child,#hoist.speaking .motor b:last-child{height:4px}
+@media(max-width:700px){
+  .intro .actions{width:100%;gap:.4em;font-size:1em}
+  .intro .actions>*{padding-inline:.78em}
+  .about h2{font-size:1.98em}
+  .about{gap:.44em}
+}
+@media(max-height:600px) and (orientation:landscape){
+  .about{gap:.27em}
+  .about .voice{margin-top:0}
+}
+
+#audio-message:not(:empty){position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);z-index:80;background:#091b37;padding:.6rem 1rem;border-radius:1rem}
+</style>
 </head>
 <body>
 <header>
@@ -56,10 +100,11 @@
         <div class="inside intro">
           <h1 tabindex="-1">Sreenivasulu <em>Vanam</em></h1>
           <div class="job">Frontend Developer</div>
-          <p>I build web apps with React and JavaScript. My latest project, PrepTrack, helps students practice for interviews.</p>
+          <p class="voice-text"><span class="copy">I build web apps with React and JavaScript. My latest project, PrepTrack, helps students practice for interviews.</span><span class="spoken" aria-hidden="true"></span></p>
           <div class="actions">
             <button class="solid" data-pick="1">Explore work</button>
             <a class="hollow" href="https://github.com/vanamsreenivasulu" target="_blank" rel="noopener">GitHub</a>
+            <button type="button" class="hollow voice" aria-label="Play AI intro, 12 seconds" aria-describedby="voice-transcript"><span class="audio-icon" aria-hidden="true"></span><span class="voice-label">AI intro</span><small aria-hidden="true">0:12</small></button>
           </div>
         </div>
       </div>
@@ -136,8 +181,9 @@
         <div class="inside about">
           <div class="kicker">03 / About me</div>
           <h2 tabindex="-1">A little about <em>me.</em></h2>
-          <p>I’m studying computer science at Srinivasa Ramanujan Institute of Technology in Anantapur. At Emertxe, I worked on an EV charging optimizer using an ESP32.</p>
+          <p class="voice-text"><span class="copy">I’m studying computer science at Srinivasa Ramanujan Institute of Technology in Anantapur. At Emertxe, I worked on an EV charging optimizer using an ESP32.</span><span class="spoken" aria-hidden="true"></span></p>
           <div class="facts">B.Tech ’28 <b>·</b> 8.75 CGPA <b>·</b> LeetCode 100 Days Badge</div>
+          <button type="button" class="hollow voice" aria-label="Play AI intro, 12 seconds" aria-describedby="voice-transcript"><span class="audio-icon" aria-hidden="true"></span><span class="voice-label">AI intro</span><small aria-hidden="true">0:12</small></button>
         </div>
       </div>
     </section>
@@ -230,5 +276,117 @@
     </div>
   </div>
 </template>
+<audio id="voice-track" preload="none" src="sree-intro.mp3"></audio>
+<div hidden id="voice-transcript"></div>
+<div role="status" id="audio-message"></div>
+<script>
+/* Load only when a visitor presses play. Keep captions in the existing copy area. */
+document.addEventListener('DOMContentLoaded', () => {
+  const clip = document.getElementById('voice-track')
+  const hoist = document.getElementById('hoist')
+  const meter = hoist.querySelector('.motor span')
+  const controls = document.querySelectorAll('.voice')
+  const captions = [
+    [0, 'You’ve met the crane.'],
+    [1.46, 'Now meet Sree, a computer science student and frontend developer.'],
+    [5.56, 'Sree built PrepTrack to help students practice for interviews.'],
+    [9.15, 'Open the orange container to try a sample question.']
+  ]
+  // A compact amplitude envelope sampled from the track every 50 ms.
+  const levels = '0019997999487569877663000000007999999977878887620000087699559999889999978869989854894399848998799983664200000000067999899930489716699705989966759999973489804887746989998676567400000000899099996899999759877998862066679999888899839805987766550000000'
+  const transcript = document.getElementById('voice-transcript')
+  transcript.textContent = captions.map(([,text])=>text).join(' ')
+  for(let i=0; i<5; i++) meter.append(document.createElement('b'))
+
+  let active, area, frame, lastLine = -1
+  const duration = 12.31
+  const observer = new MutationObserver(() => {
+    if (area?.closest('.wall').inert) reset()
+  })
+  function paint() {
+    if (!active) return
+    const time = clip.currentTime
+    const part = captions.findLastIndex(([start]) => start <= time)
+    if (part !== lastLine) {
+      area.querySelector('.spoken').textContent = captions[part][1]
+      area.classList.add('with-caption')
+      lastLine = part
+    }
+    const seconds = Math.max(0, Math.round(duration-time))
+    const stamp = '0:' + String(seconds).padStart(2,'0')
+    const clock = active.querySelector('small')
+    if (clock.textContent !== stamp) clock.textContent = stamp
+    active.style.setProperty('--played', Math.min(1,time/duration))
+    const steady = document.body.classList.contains('paused')
+    meter.style.setProperty('--level', steady ? .65 : .18 + Number(levels[Math.floor(time*20)]||0)*.09)
+  }
+  function update() {
+    cancelAnimationFrame(frame)
+    if (!active) return
+    paint()
+    if (!clip.paused && !clip.ended) frame = requestAnimationFrame(update)
+  }
+  function state(label,playing) {
+    active.toggleAttribute('data-playing',playing)
+    active.querySelector('.voice-label').textContent = label
+    active.setAttribute('aria-label',label === 'AI intro' ? 'Play AI intro, 12 seconds' : label + ' AI intro')
+    hoist.classList.toggle('speaking',playing)
+  }
+  function reset() {
+    if (!active) return
+    observer.disconnect()
+    cancelAnimationFrame(frame)
+    clip.pause()
+    if (clip.readyState) clip.currentTime = 0
+    state('AI intro',false)
+    active.style.removeProperty('--played')
+    active.querySelector('small').textContent = '0:12'
+    area.classList.remove('with-caption')
+    area.querySelector('.spoken').textContent = ''
+    lastLine = -1
+    active = area = null
+  }
+  function unavailable() {
+    if(!active) return
+    reset()
+    document.getElementById('audio-message').textContent = 'Audio unavailable. Please try again.'
+  }
+  controls.forEach(button => {
+    const wall = button.closest('.wall')
+    wall.closest('section').addEventListener('packed',reset)
+    button.addEventListener('click', () => {
+      if (wall.inert) return
+      if(active === button && !clip.paused) {
+        clip.pause()
+        return
+      }
+      if(active !== button) {
+        reset()
+        active = button
+        area = wall.querySelector('.voice-text')
+        observer.observe(wall,{attributes:true,attributeFilter:['inert']})
+      }
+      document.getElementById('audio-message').textContent = ''
+      clip.play().catch(err => {
+        if (active === button && err.name !== 'AbortError') unavailable()
+      })
+    })
+  })
+  clip.addEventListener('playing', () => {
+    if (!active || clip.paused) return
+    state('Pause',true)
+    update()
+  })
+  clip.addEventListener('pause', () => {
+    if (!active || !clip.paused || clip.ended) return
+    state('Resume',false)
+    cancelAnimationFrame(frame)
+  })
+  clip.addEventListener('ended',reset)
+  clip.addEventListener('error',unavailable)
+  window.addEventListener('pagehide',reset)
+  document.addEventListener('visibilitychange',() => { if(document.hidden) reset() })
+})
+</script>
 </body>
 </html>
