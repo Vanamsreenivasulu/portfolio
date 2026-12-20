@@ -213,6 +213,7 @@ function showSection(i){
 }
 async function returnBox(i){
   const b=boxes[i]
+  b.dispatchEvent(new Event('depot-closing',{bubbles:true}))
   b.wall.inert=true
   b.classList.add('busy')
   crane.classList.remove('loaded')
@@ -261,6 +262,7 @@ async function pickBox(i,previous){
     draw(b,p)
     drawCrane(grip(p))
   })
+  b.dispatchEvent(new Event('depot-opening',{bubbles:true}))
   await tween(750,(v,t)=>{
     draw(b,display,122*spring(v,t),curve(clamp(0,(t-.23)/.72,1)))
     drawCrane(grip(display))
@@ -271,9 +273,11 @@ async function pickBox(i,previous){
   active=i
   crane.classList.add('loaded')
   announce.textContent=''
+  b.dispatchEvent(new Event('depot-open',{bubbles:true}))
   b.heading.focus({preventScroll:true})
 }
 function requestPick(i){
+  startDemo.hidden=true
   clearTimeout(startTimer)
   queued=i
   if(!running) processQueue()
@@ -314,5 +318,15 @@ reduced.addEventListener('change',e=>setMotion(e.matches))
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!document.querySelector('dialog[open]')){e.preventDefault();requestPick(0)}
 })
-if(skip) setMotion(true)
+const startDemo=document.querySelector('.start-demo')
+if(new URLSearchParams(location.search).get('demo')==='sound'){
+  startDemo.hidden=false
+  startDemo.addEventListener('click',()=>requestPick(0))
+  if(skip){
+    document.body.classList.add('paused')
+    pause.setAttribute('aria-pressed','true')
+    pause.title='Enable animations'
+    pause.setAttribute('aria-label',pause.title)
+  }
+}else if(skip) setMotion(true)
 else startTimer=setTimeout(()=>requestPick(0),500)

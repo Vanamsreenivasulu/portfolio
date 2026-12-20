@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-display@600,700&amp;f[]=cabinet-grotesk@400,500,700,800&amp;display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&amp;display=swap" media="print" onload="this.media='all'">
-<script src="portfolio.js" defer></script>
+<script src="depot-audio.js" defer></script>
+<script src="portfolio.js?v=door1" defer></script>
 <script src="demos.js" defer></script>
 <style>
 /* The voice controls share one short recording. */
@@ -56,6 +57,37 @@
 }
 
 #audio-message:not(:empty){position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);z-index:80;background:#091b37;padding:.6rem 1rem;border-radius:1rem}
+/* Audio control stays clear of the trolley and the motion control. */
+.sound {
+  position:absolute; top:calc(var(--rail) + 27px); right:calc(var(--gutter) + 44px);
+  z-index:45; height:36px; display:flex; align-items:center; justify-content:center;
+  gap:7px; font-size:13px; font-weight:800; white-space:nowrap; padding:0 13px;
+  border:1px solid #ffffff80; border-radius:32px; background:#075aa8a8;
+}
+.sound svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.sound[data-state="on"] .cross,.sound:not([data-state="on"]) .waves{display:none}
+.sound[data-state="blocked"]{background:var(--yellow);border-color:#fff4b6;color:#0b2344;box-shadow:0 3px 0 #0755a268}
+.sound:hover{background:white;color:#09214a}
+@media(max-width:700px){
+  .sound{left:var(--gutter);right:auto;top:calc(var(--rail) + 25px);height:31px;gap:5px;font-size:12px;padding:0 10px}
+  .sound svg{width:15px;height:15px}
+}
+@media(max-height:600px) and (orientation:landscape){
+  .sound{top:30px;right:calc(var(--gutter) + 38px);left:auto;height:30px;padding:0 9px;font-size:12px}
+}
+/* The optional sound demo waits for a tap. Normal visits keep the automatic pickup. */
+.start-demo {
+  position:absolute;left:50%;top:35%;transform:translate(-50%,-50%);
+  display:flex;gap:10px;align-items:center;z-index:44;
+  color:#0a2342;background:var(--yellow);font:700 17px/1 var(--display);
+  padding:16px 23px;border:2px solid #fff3b9;border-radius:50px;white-space:nowrap;
+  box-shadow:0 5px 0 #ad7809,0 10px 23px #075b9e57;
+}
+.start-demo svg{width:14px;height:16px;fill:currentColor}
+.start-demo:hover{background:#ffe372}
+.start-demo:active{transform:translate(-50%,calc(-50% + 3px))}
+main:has(.start-demo:not([hidden])) .hint, main:has(.start-demo:not([hidden])) .sound{display:none}
+@media(max-height:600px) and (orientation:landscape){.start-demo{top:43%;font-size:14px;padding:12px 18px}}
 </style>
 </head>
 <body>
@@ -83,6 +115,15 @@
   <div class="word" aria-hidden="true">PORTFOLIO</div>
   <div class="meta">SREE’S DEPOT <b>·</b> <span>7 CONTAINERS</span> <b>·</b> 2026</div>
   <div class="rail" aria-hidden="true"></div>
+  <button class="start-demo" type="button" hidden><svg viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1 Q1 0 2 0.5 L13 7 Q14.5 8 13 9 L2 15.5 Q1 16 1 15Z"/></svg>Open with sound</button>
+  <button class="sound" type="button" data-state="blocked" aria-label="Enable sound">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/>
+      <path class="cross" d="m16 10 5 5m0-5-5 5"/>
+      <path class="waves" d="M16 9a5 5 0 0 1 0 6m2.75-9a9 9 0 0 1 0 12"/>
+    </svg>
+    <span>Tap for sound</span>
+  </button>
   <button class="motion" type="button" aria-label="Pause animations" title="Pause animations" aria-pressed="false"><i></i></button>
   <div id="hoist" aria-hidden="true">
     <div class="piston"></div>
@@ -276,117 +317,7 @@
     </div>
   </div>
 </template>
-<audio id="voice-track" preload="none" src="sree-intro.mp3"></audio>
 <div hidden id="voice-transcript"></div>
 <div role="status" id="audio-message"></div>
-<script>
-/* Load only when a visitor presses play. Keep captions in the existing copy area. */
-document.addEventListener('DOMContentLoaded', () => {
-  const clip = document.getElementById('voice-track')
-  const hoist = document.getElementById('hoist')
-  const meter = hoist.querySelector('.motor span')
-  const controls = document.querySelectorAll('.voice')
-  const captions = [
-    [0, 'You’ve met the crane.'],
-    [1.46, 'Now meet Sree, a computer science student and frontend developer.'],
-    [5.56, 'Sree built PrepTrack to help students practice for interviews.'],
-    [9.15, 'Open the orange container to try a sample question.']
-  ]
-  // A compact amplitude envelope sampled from the track every 50 ms.
-  const levels = '0019997999487569877663000000007999999977878887620000087699559999889999978869989854894399848998799983664200000000067999899930489716699705989966759999973489804887746989998676567400000000899099996899999759877998862066679999888899839805987766550000000'
-  const transcript = document.getElementById('voice-transcript')
-  transcript.textContent = captions.map(([,text])=>text).join(' ')
-  for(let i=0; i<5; i++) meter.append(document.createElement('b'))
-
-  let active, area, frame, lastLine = -1
-  const duration = 12.31
-  const observer = new MutationObserver(() => {
-    if (area?.closest('.wall').inert) reset()
-  })
-  function paint() {
-    if (!active) return
-    const time = clip.currentTime
-    const part = captions.findLastIndex(([start]) => start <= time)
-    if (part !== lastLine) {
-      area.querySelector('.spoken').textContent = captions[part][1]
-      area.classList.add('with-caption')
-      lastLine = part
-    }
-    const seconds = Math.max(0, Math.round(duration-time))
-    const stamp = '0:' + String(seconds).padStart(2,'0')
-    const clock = active.querySelector('small')
-    if (clock.textContent !== stamp) clock.textContent = stamp
-    active.style.setProperty('--played', Math.min(1,time/duration))
-    const steady = document.body.classList.contains('paused')
-    meter.style.setProperty('--level', steady ? .65 : .18 + Number(levels[Math.floor(time*20)]||0)*.09)
-  }
-  function update() {
-    cancelAnimationFrame(frame)
-    if (!active) return
-    paint()
-    if (!clip.paused && !clip.ended) frame = requestAnimationFrame(update)
-  }
-  function state(label,playing) {
-    active.toggleAttribute('data-playing',playing)
-    active.querySelector('.voice-label').textContent = label
-    active.setAttribute('aria-label',label === 'AI intro' ? 'Play AI intro, 12 seconds' : label + ' AI intro')
-    hoist.classList.toggle('speaking',playing)
-  }
-  function reset() {
-    if (!active) return
-    observer.disconnect()
-    cancelAnimationFrame(frame)
-    clip.pause()
-    if (clip.readyState) clip.currentTime = 0
-    state('AI intro',false)
-    active.style.removeProperty('--played')
-    active.querySelector('small').textContent = '0:12'
-    area.classList.remove('with-caption')
-    area.querySelector('.spoken').textContent = ''
-    lastLine = -1
-    active = area = null
-  }
-  function unavailable() {
-    if(!active) return
-    reset()
-    document.getElementById('audio-message').textContent = 'Audio unavailable. Please try again.'
-  }
-  controls.forEach(button => {
-    const wall = button.closest('.wall')
-    wall.closest('section').addEventListener('packed',reset)
-    button.addEventListener('click', () => {
-      if (wall.inert) return
-      if(active === button && !clip.paused) {
-        clip.pause()
-        return
-      }
-      if(active !== button) {
-        reset()
-        active = button
-        area = wall.querySelector('.voice-text')
-        observer.observe(wall,{attributes:true,attributeFilter:['inert']})
-      }
-      document.getElementById('audio-message').textContent = ''
-      clip.play().catch(err => {
-        if (active === button && err.name !== 'AbortError') unavailable()
-      })
-    })
-  })
-  clip.addEventListener('playing', () => {
-    if (!active || clip.paused) return
-    state('Pause',true)
-    update()
-  })
-  clip.addEventListener('pause', () => {
-    if (!active || !clip.paused || clip.ended) return
-    state('Resume',false)
-    cancelAnimationFrame(frame)
-  })
-  clip.addEventListener('ended',reset)
-  clip.addEventListener('error',unavailable)
-  window.addEventListener('pagehide',reset)
-  document.addEventListener('visibilitychange',() => { if(document.hidden) reset() })
-})
-</script>
 </body>
 </html>
